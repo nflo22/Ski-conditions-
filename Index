@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cascades Backcountry Conditions</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#eef2f6;--card:#fff;--tx:#17212b;--mut:#5a6878;--bd:#d5dde6;--ac:#1c5fb8;
+--d1:#3d9a4a;--d2:#e6c200;--d3:#f08a1c;--d4:#d12f2f;--d5:#222;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#10161d;--card:#18212b;--tx:#e6ecf2;--mut:#93a1b1;--bd:#293543;--ac:#7fb0ff;--d5:#666;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:760px;margin:0 auto;padding:16px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+h1{font-size:1.3rem;margin:0}
+button{font:inherit;font-weight:600;padding:9px 16px;border-radius:8px;border:0;background:var(--ac);color:#fff;cursor:pointer}
+button:disabled{opacity:.6;cursor:wait}
+button:focus-visible,a:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+#stat{font-size:.82rem;color:var(--mut);margin:6px 0 12px}
+.call{background:var(--card);border:1px solid var(--bd);border-left:5px solid var(--d3);border-radius:8px;padding:12px;margin-bottom:14px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px 14px;margin-bottom:12px}
+.card h2{font-size:1.05rem;margin:0 0 8px;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.badge{font-size:.78rem;font-weight:700;padding:3px 10px;border-radius:99px;color:#fff;background:var(--mut)}
+.b1{background:var(--d1)}.b2{background:var(--d2);color:#222}.b3{background:var(--d3);color:#222}.b4{background:var(--d4)}.b5{background:var(--d5)}
+table{width:100%;border-collapse:collapse;font-size:.86rem;margin:6px 0}
+th,td{padding:5px 4px;border-bottom:1px solid var(--bd);text-align:left}
+th{color:var(--mut);font-weight:600}
+.wrap{overflow-x:auto}
+dl{margin:8px 0 0}dt{font-weight:600;margin-top:6px}dd{margin:0;color:var(--tx)}
+.alert{font-size:.84rem;color:var(--d4);margin:4px 0}
+.gap,.note{font-size:.82rem;color:var(--mut)}
+.links{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.links a{font-size:.85rem;padding:6px 10px;border:1px solid var(--bd);border-radius:8px;background:var(--card);color:var(--ac);text-decoration:none}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Cascades backcountry conditions</h1><button id="r" type="button">Refresh</button></header>
+<div id="stat" role="status">Loading…</div>
+<div id="call"></div>
+<div id="areas"></div>
+<div class="links">
+<a href="https://nwac.us/forecasts/avalanche">NWAC forecasts</a>
+<a href="https://nwac.us/observations/">NWAC observations (public reports)</a>
+<a href="https://nwac.us/weather/forecast">NWAC mountain weather</a>
+<a href="https://wsdot.com/travel/real-time/mountainpasses">WSDOT passes</a>
+</div>
+<p class="note">Planning aid only. The NWAC forecast for your zone, issued the day you go, is the authority. Snowfall comes from Open-Meteo weather models at one point per area and can differ a lot from NWAC. Terrain notes are a simple rule-of-thumb mapping from the danger rating, not NWAC advice. Public sources only: no Facebook or WhatsApp data.</p>
+</main>
+<script>
+const AREAS=[
+{name:'Mt. Baker',lat:48.857,lon:-121.669,elev:1300,zone:'west slopes north',url:'https://nwac.us/forecasts/avalanche/west-slopes-north'},
+{name:'Stevens Pass',lat:47.7448,lon:-121.089,elev:1250,zone:'stevens',url:'https://nwac.us/forecasts/avalanche/stevens-pass'},
+{name:'Snoqualmie Pass',lat:47.4137,lon:-121.4134,elev:1000,zone:'snoqualmie',url:'https://nwac.us/forecasts/avalanche/snoqualmie-pass'},
+{name:'Paradise (Mt. Rainier)',lat:46.786,lon:-121.735,elev:1650,zone:'west slopes south',url:'https://nwac.us/forecasts/avalanche/west-slopes-south'}
+];
+const $=id=>document.getElementById(id);
+function h(tag,cls,...kids){const e=document.createElement(tag);if(cls)e.className=cls;for(const k of kids){if(k==null)continue;e.append(k.nodeType?k:document.createTextNode(k))}return e}
+async function get(url){const c=new AbortController(),t=setTimeout(()=>c.abort(),15000);try{const r=await fetch(url,{signal:c.signal});if(!r.ok)throw new Error('HTTP '+r.status);return await r.json()}finally{clearTimeout(t)}}
+const FT=3.281,r1=n=>Math.round(n*10)/10;
+function weather(a){
+ const u=`https://api.open-meteo.com/v1/forecast?latitude=${a.lat}&longitude=${a.lon}&elevation=${a.elev}&hourly=snowfall,freezing_level_height,wind_gusts_10m&precipitation_unit=inch&wind_speed_unit=mph&forecast_days=8&timezone=America%2FLos_Angeles`;
+ return get(u).then(d=>{
+  const t=d.hourly.time,now=new Date(Date.now()+d.utc_offset_seconds*1000).toISOString().slice(0,13);
+  let i=t.findIndex(x=>x.slice(0,13)===now);if(i<0)i=0;
+  const win=n=>{const s=d.hourly.snowfall.slice(i,i+n),f=d.hourly.freezing_level_height.slice(i,i+n).filter(v=>v!=null),g=d.hourly.wind_gusts_10m.slice(i,i+n).filter(v=>v!=null);
+   return{snow:r1(s.reduce((x,y)=>x+(y||0),0)),fmin:Math.round(Math.min(...f)*FT/100)*100,fmax:Math.round(Math.max(...f)*FT/100)*100,gust:Math.round(Math.max(...g))}};
+  return{h24:win(24),h72:win(72),h168:win(168)}});
+}
+function alerts(a){return get(`https://api.weather.gov/alerts/active?point=${a.lat},${a.lon}`).then(d=>d.features.map(f=>({ev:f.properties.event,exp:f.properties.expires})))}
+function aval(){return get('https://api.avalanche.org/v2/public/products/map-layer/NWAC').then(d=>d.features.map(f=>f.properties))}
+function terrain(lv,a,w){
+ const topFt=a.elev*FT,extra=[];
+ if(w&&w.h24.snow>=12)extra.push('Heavy new snow in the next 24 h.');
+ if(w&&w.h24.fmax>topFt)extra.push('Freezing level rises above the model point: rain and wet-slide risk.');
+ const x=extra.length?' '+extra.join(' '):'';
+ if(lv==null)return[['Trees / conservative','Unrated: read the NWAC zone forecast before deciding.'+x],['All terrain','Unrated.'+x],['Alpine objectives','Unrated. Check route and glacier conditions separately.'+x]];
+ if(lv<=2)return[['Trees / conservative','Reasonable with standard caution and good terrain choices.'+x],['All terrain','Possible with careful slope-by-slope assessment.'+x],['Alpine objectives','Possible. Check route and glacier conditions separately.'+x]];
+ if(lv===3)return[['Trees / conservative','Low-angle terrain only, with nothing steeper above. Trees are not automatically safe.'+x],['All terrain','Careful route-finding; avoid steep or recently loaded slopes.'+x],['Alpine objectives','Not recommended.'+x]];
+ return[['Trees / conservative','Stay out of avalanche terrain, including runouts.'+x],['All terrain','Avoid.'+x],['Alpine objectives','Avoid.'+x]];
+}
+function render(res){
+ const box=$('areas');box.replaceChildren();
+ const rated=[];
+ AREAS.forEach((a,k)=>{
+  const w=res.w[k],al=res.al[k],z=res.av&&res.av.find(p=>(p.name||'').toLowerCase().includes(a.zone));
+  const lv=z&&z.danger_level>0&&!z.off_season?z.danger_level:null;
+  if(lv)rated.push([a.name,lv]);
+  const c=h('section','card');
+  c.append(h('h2','',h('a','',a.name),h('span','badge'+(lv?' b'+lv:''),lv?lv+' '+(z.danger||''):'Not rated')));
+  c.firstChild.firstChild.href=z&&z.link&&z.link.startsWith('https://')?z.link:a.url;c.firstChild.firstChild.style.color='inherit';
+  if(al&&al.length)al.forEach(x=>c.append(h('div','alert',x.ev+(x.exp?' (until '+new Date(x.exp).toLocaleString([], {weekday:'short',hour:'numeric'})+')':''))));
+  if(w){const tb=h('table'),hd=h('tr');['Horizon','Snow (model)','Freezing level','Max gust'].forEach(t=>hd.append(h('th','',t)));tb.append(hd);
+   [['Next 24 h',w.h24],['Next 3 days',w.h72],['Next 7 days',w.h168]].forEach(([n,v])=>{const tr=h('tr');[n,v.snow+' in',v.fmin+'–'+v.fmax+' ft',v.gust+' mph'].forEach(t=>tr.append(h('td','',t)));tb.append(tr)});
+   c.append(h('div','wrap',tb))}else c.append(h('div','gap','Forecast data unavailable this refresh.'));
+  if(z&&z.travel_advice)c.append(h('div','note','NWAC: '+z.travel_advice));
+  const dl=h('dl');terrain(lv,a,w).forEach(([t,d])=>{dl.append(h('dt','',t),h('dd','',d))});c.append(dl);
+  box.append(c)});
+ rated.sort((p,q)=>q[1]-p[1]);
+ const call=$('call');call.replaceChildren();
+ const b=h('div','call');
+ if(rated.length){b.append(h('b','','Decision callout: '),'Highest danger: '+rated[0][0]+' ('+rated[0][1]+'). Lowest: '+rated[rated.length-1][0]+' ('+rated[rated.length-1][1]+'). ');
+  const un=AREAS.filter(a=>!rated.find(r=>r[0]===a.name)).map(a=>a.name);if(un.length)b.append('Not rated: '+un.join(', ')+'.')}
+ else b.append(h('b','','Decision callout: '),'No danger ratings loaded. Open the NWAC forecast for your zone before deciding.');
+ call.append(b);
+}
+async function refresh(){
+ const btn=$('r');btn.disabled=true;$('stat').textContent='Refreshing…';
+ const ok=[],bad=[];
+ const track=(n,p)=>p.then(v=>{ok.push(n);return v},()=>{bad.push(n);return null});
+ const [ws,als,av]=await Promise.all([
+  Promise.all(AREAS.map(a=>track('weather',weather(a)))),
+  Promise.all(AREAS.map(a=>track('NWS alerts',alerts(a)))),
+  track('NWAC danger ratings',aval())]);
+ render({w:ws,al:als,av});
+ $('stat').textContent='Updated '+new Date().toLocaleString([], {weekday:'short',hour:'numeric',minute:'2-digit'})+(bad.length?'. Could not load: '+[...new Set(bad)].join(', ')+'.':'. All sources loaded.');
+ btn.disabled=false;
+}
+$('r').addEventListener('click',refresh);
+refresh();
+</script>
+</body>
+</html>
